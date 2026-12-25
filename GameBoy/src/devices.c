@@ -232,10 +232,10 @@ void writeCartridge(uint16_t addr, uint8_t value)
     }
     else if (between(0xA000, 0xBFFF, addr)) // dir extRam, if any (8kib)
     {
-        if (((cartridge_t *)devices[cartridgeId].ctx)->externalRamPresent == 1)
+        if (((cartridge_t *)devices[cartridgeId].ctx)->externalRamPresent)
         {
             u16 bankOffset = (((cartridge_t *)devices[cartridgeId].ctx)->activeBankRAM - 1) * (1 << 13);
-            ((cartridge_t *)devices[cartridgeId].ctx)->romData[bankOffset + addr - 0xA000] = value;
+            ((cartridge_t *)devices[cartridgeId].ctx)->ramData[bankOffset + addr - 0xA000] = value; // se escribe a external Ram
         }
     }
     return;

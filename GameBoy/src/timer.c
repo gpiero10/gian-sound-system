@@ -10,7 +10,7 @@ timer_t* init_Timer()
     ctx.tima = 0;
     ctx.tma = 0;
     ctx.tac = 0xF8;
-    ctx.overflowTCycles = -1;
+    ctx.overflowRoutineTCyclesWait = -1;
     
     return &ctx;
 }
@@ -36,7 +36,7 @@ void timaOverflowRoutine()
 void timerRegistersTick()
 {
     incSystemCounter();
-    ctx.overflowTCycles = max(-1, ctx.overflowTCycles - 1);
+    ctx.overflowRoutineTCyclesWait = max(-1, ctx.overflowRoutineTCyclesWait - 1);
     
     u8 tima = ctx.tima; // TIMA: Timer counter
     u8 tma = ctx.tma;  // TMA: Timer modulo
@@ -45,18 +45,18 @@ void timerRegistersTick()
     bool enableTIMA = bit2(tac); // TAC Enable
     bool incTIMAFlag = ((getCurrentTCycle() % (clocks[clockSelect])) == 0) ? true : false;
 
-    if (ctx.overflowTCycles == -1)
+    if (ctx.overflowRoutineTCyclesWait == -1) // no hay espera para la turina de overflow
     {
         if (incTIMAFlag && enableTIMA)
         {
             u16 incTIMAValue = tima + 1;
-            if (incTIMAValue > 0xFF) ctx.overflowTCycles = 8;
+            if (incTIMAValue > 0xFF) ctx.overflowRoutineTCyclesWait = 4;
             ctx.tima = (u8)(incTIMAValue);
         }
     }
-    else if (ctx.overflowTCycles > -1) 
+    else if (ctx.overflowRoutineTCyclesWait > -1) 
     {
-        if (ctx.overflowTCycles == 0) timaOverflowRoutine();
+        if (ctx.overflowRoutineTCyclesWait == 0) timaOverflowRoutine();
     }
 }
 
@@ -98,11 +98,11 @@ void writeTimer(u16 addr, u8 val)
             // Here are some unexpected behaviors:
             // Writing to TIMA during cycle A acts as if the overflow didn’t happen! TMA will not be copied to TIMA (the value written will therefore stay), and bit 2 of IF will not be set. Writing to DIV, TAC, or other registers won’t prevent the IF flag from being set or TIMA from being reloaded.
             // Writing to TIMA during cycle B will be ignored; TIMA will be equal to TMA at the end of the cycle anyway.
-            if (between(5,8,ctx.overflowTCycles))
+            if (between(5,8,ctx.overflowRoutineTCyclesWait))
             {
-                ctx.overflowTCycles = -1;
+                ctx.overflowRoutineTCyclesWait = -1;
             }
-            if (!between(1,4,ctx.overflowTCycles))
+            if (!between(1,4,ctx.overflowRoutineTCyclesWait))
             {
                 ctx.tima = val;    
             }

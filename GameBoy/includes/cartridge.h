@@ -36,12 +36,12 @@ typedef struct Cartucho
     uint8_t activeBankROM;
     char* romData;
 
-    uint8_t externalRamPresent; // 1 o 0 dependiendo del header.cartridgetype
+    bool externalRamPresent;
     uint8_t cantidadDeBancosDeRam;
     uint8_t activeBankRAM;
     char* ramData; //if any
 
-    uint8_t mbcPresent; // 1 o 0 dependiendo del header.cartridgetype
+    bool mbcPresent;
 } cartridge_t;
 
 uint8_t readCartridge(uint16_t addr);

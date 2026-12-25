@@ -22,8 +22,7 @@ int main(int argc, char* argv[])
 {
     testLogFile = fopen("testLog.txt", "w");
     
-    init_EMU(argv[1]);
-    run_EMU();
+    startEmulator(argv[1]);
 
     fclose(testLogFile);
     printf("DIVINE INTELLECT");

@@ -295,10 +295,10 @@ u8 cartridge(cartridge_t* cartucho)
     headerRead(buffer, &cabezal);
     cartucho->header = cabezal;
     cartucho->cantidadDeBancosROM = numberOfROMBanks(cartucho->header.romSize);
-    cartucho->activeBankROM = 1; // Predeterminado el primero
+    cartucho->activeBankROM = 1; // Valor Predeterminado 
 
-    cartridgeTypeDefinitor(cartucho); // Defino que tipo de cartucho es
-    cantidadDeBancosDeExtRAM(cartucho); // Bastante declarativo
+    cartridgeTypeDefinitor(cartucho);
+    cantidadDeBancosDeExtRAM(cartucho);
 
     //Pido memo para todo el rom (.gb)
     uint32_t tamañoRom = romSizeCalc(cartucho->header.romSize);

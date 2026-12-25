@@ -10,7 +10,7 @@ typedef struct TIMER
     u8 tma;  // 0xFF06
     u8 tac;  // 0xFF07
 
-    i8 overflowTCycles;
+    i8 overflowRoutineTCyclesWait;
 
 } timer_t;
 

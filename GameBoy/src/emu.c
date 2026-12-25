@@ -10,3 +10,9 @@ void run_EMU()
 {
     cpuRun();
 }
+
+void startEmulator(char* rom)
+{
+    init_EMU(rom);
+    run_EMU();
+}
