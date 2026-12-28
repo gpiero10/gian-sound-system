@@ -155,15 +155,13 @@ void proc_ld(cpu_context *ctx)
             u8 high = byteAltoDeWord(ctx->fetched_data);
 
             busWrite(ctx->mem_dest, low);
-            emu_cycles(1); 
-
             busWrite(ctx->mem_dest + 1, high);
-            emu_cycles(1); 
+            emu_cycles(2);
         }
         else
         {
             busWrite(ctx->mem_dest, ctx->fetched_data);
-            emu_cycles(1); 
+            emu_cycles(1);
         }
     }
     else
@@ -191,13 +189,11 @@ void proc_ld(cpu_context *ctx)
         }
         else
         {
-            writeCPURegister(ctx->currentInstruction->reg_1, ctx->fetched_data);
-        }
+            writeCPURegister(ctx->currentInstruction->reg_1, ctx->fetched_data); //ld r8 r8, ld r16 r16 
+        }        
     }
-    // No flags affected (except in ld hlm sp+e8)
-
-    if ((ctx->currentInstruction->reg_1 == RT_SP) && (ctx->currentInstruction->reg_2 == RT_HL))
-        emu_cycles(1); 
+    
+    if (ctx->cur_opcode == 0x08 || ctx->cur_opcode == 0xF8 || ctx->cur_opcode == 0xF9) emu_cycles(1); // casos especiales
 }
 
 void proc_jr(cpu_context *ctx)
@@ -232,12 +228,12 @@ void proc_jr(cpu_context *ctx)
     default:
         break;
     }
+    
     // Si se llega aca, la condition se cumple -> es taken
     ctx->registers.pc += relativeJump;
 
-    // Emu cycles: Al ser taken, demora un poco mas
-    if (ctx->currentInstruction->cond != CT_NONE)
-        emu_cycles(1);
+    emu_cycles(1);
+
 }
 
 void proc_jp(cpu_context *ctx)
@@ -285,15 +281,18 @@ void proc_jp(cpu_context *ctx)
     }
     break;
 
-    case IN_JPHL:
+    case IN_JPHL:        
         ctx->registers.pc = readCPURegister(ctx->currentInstruction->reg_1);
+        return;    
+        
         break;
 
     default:
         break;
     }
 
-    // NO flags affected
+    emu_cycles(1);
+
     return;
 }
 
@@ -306,22 +305,17 @@ void proc_inc(cpu_context *ctx)
     {
         src = ctx->fetched_data;
         val = src + 1;
-
+        
         busWrite(ctx->mem_dest, (u8)val);
-        emu_cycles(1); 
+        emu_cycles(1);
     }
     else
     {
         src = readCPURegister(ctx->currentInstruction->reg_1);
         val = src + 1;
-        if (is16BitsRegister(ctx->currentInstruction->reg_1))
-        {
-            writeCPURegister(ctx->currentInstruction->reg_1, val);
-        }
-        else
-        {
-            writeCPURegister(ctx->currentInstruction->reg_1, (u8)val);
-        }
+        if (is16BitsRegister(ctx->currentInstruction->reg_1)) emu_cycles(1);
+        
+        writeCPURegister(ctx->currentInstruction->reg_1, val);
     }
 
     // Flags
@@ -352,6 +346,8 @@ void proc_dec(cpu_context *ctx)
     }
     else
     {
+        if (is16BitsRegister(ctx->currentInstruction->reg_1)) emu_cycles(1);
+        
         src = readCPURegister(ctx->currentInstruction->reg_1);
         val = src - 1;
         writeCPURegister(ctx->currentInstruction->reg_1, val);
@@ -393,9 +389,19 @@ void proc_add(cpu_context *ctx)
     u16 dstVal = readCPURegister(ctx->currentInstruction->reg_1);
     u16 suma;
 
-    if (ctx->currentInstruction->reg_1 == RT_SP)
+    if (is16BitsRegister(ctx->currentInstruction->reg_1))
     {
-        suma = dstVal + (i8)ctx->fetched_data;
+        if (ctx->currentInstruction->reg_1 == RT_SP)
+        {
+            suma = dstVal + (i8)ctx->fetched_data;
+            emu_cycles(1);
+        }
+        
+        if (ctx->currentInstruction->reg_1 == RT_HL)
+        {
+            suma = dstVal + ctx->fetched_data;
+        }
+        emu_cycles(1);
     }
     else
     {
@@ -633,9 +639,41 @@ void proc_halt(cpu_context *ctx)
     // Bytes: 1
     // Flags: None affected.
 
-    // Implementacion no seria pero necesaria para los test
-    ctx->halted = true;
-    cpuHalted();
+    u8 registerIF = busRead(0xFF0F) & 0x1F;
+    u8 registerIE = busRead(0xFFFF) & 0x1F;
+    bool interruptProc = registerIF & registerIE ? true:false;
+    
+    if (ctx->int_master_enabled)
+    {
+        while(!interruptProc)
+        {
+            registerIF = busRead(0xFF0F) & 0x1F;
+            registerIE = busRead(0xFFFF) & 0x1F;
+            interruptProc = registerIF & registerIE ? true:false;
+            emu_cycles(1);
+        }
+    }
+    else
+    {
+        if (interruptProc)
+        {
+            // HALT BUG, pc fails to be incremented
+            ctx->halt_Bug = true;
+        }
+        else
+        {
+            while(!interruptProc)
+            {
+                registerIF = busRead(0xFF0F) & 0x1F;
+                registerIE = busRead(0xFFFF) & 0x1F;
+                interruptProc = registerIF & registerIE ? true:false;
+                emu_cycles(1);
+            }
+            // cpu wakes up, interrupt isnt handled, back to execution
+        }
+    }
+
+    // efectively back to execution
 }
 
 void proc_adc(cpu_context *ctx)
@@ -845,7 +883,7 @@ void proc_ret(cpu_context *ctx)
     // Cycles: 4
     // Bytes: 1
     // Flags: None affected.
-
+    emu_cycles(1); 
     switch (ctx->currentInstruction->cond)
     {
     case CT_NONE:
@@ -884,13 +922,12 @@ void proc_ret(cpu_context *ctx)
     }
 
     u8 low = busRead(ctx->registers.sp++);
-    emu_cycles(1); 
-
     u8 high = busRead(ctx->registers.sp++);
-    emu_cycles(1); 
 
     writeCPURegister(RT_PC, ext16bits(high, low));
-    emu_cycles(1); 
+    emu_cycles(2); 
+
+    if (ctx->currentInstruction->cond != CT_NONE) emu_cycles(1);
 }
 
 void proc_cb(cpu_context *ctx)
@@ -973,10 +1010,9 @@ void proc_reti(cpu_context *ctx)
     // Cycles: 4
     // Bytes: 1
     // Flags: None affected.
-    proc_ei(ctx);
+    // proc_ei(ctx);
     proc_ret(ctx);
-
-    ctx->activando_IME = 0; // 
+    ctx->activando_IME = 0;
 }
 
 void proc_ldh(cpu_context *ctx)
@@ -1008,11 +1044,15 @@ void proc_jphl(cpu_context *ctx)
     // Funcion fantasma, es proc_jp
 }
 
-void proc_di(cpu_context *ctx) { ctx->int_master_enabled = false; }
+void proc_di(cpu_context *ctx)
+{
+    ctx->int_master_enabled = false;
+    ctx->activando_IME = -1;
+}
 
 void proc_ei(cpu_context *ctx)
-{
-    ctx->activando_IME = 1;
+{ 
+    if (ctx->activando_IME < 0) ctx->activando_IME = 1; 
 }
 
 void proc_rst(cpu_context *ctx)
@@ -1053,7 +1093,6 @@ void proc_rlc(cpu_context *ctx)
     carry = bit7(byte);
     byte = (byte << 1) | carry;
 
-    emu_cycles(1); 
 
     if (ctx->dest_is_mem)
     {
@@ -1086,8 +1125,6 @@ void proc_rrc(cpu_context *ctx)
         carry = byte & 0x01;
         byte = (byte >> 1) | (carry << 7);
 
-        emu_cycles(1); 
-
         busWrite(ctx->mem_dest, byte);
         emu_cycles(1); 
     }
@@ -1096,8 +1133,6 @@ void proc_rrc(cpu_context *ctx)
         byte = readCPURegister(ctx->currentInstruction->reg_1);
         carry = byte & 0x01;
         byte = (byte >> 1) | (carry << 7);
-
-        emu_cycles(1); 
 
         writeCPURegister(ctx->currentInstruction->reg_1, byte);
     }
@@ -1126,8 +1161,6 @@ void proc_rl(cpu_context *ctx)
         bit7 = bit7(byte);
         byte = byte << 1 | bitCarry;
 
-        emu_cycles(1); 
-
         busWrite(ctx->mem_dest, byte);
         emu_cycles(1); 
     }
@@ -1137,8 +1170,6 @@ void proc_rl(cpu_context *ctx)
         u8 bitCarry = getFlag(ctx, F_CARRY);
         bit7 = bit7(byte);
         byte = byte << 1 | bitCarry;
-
-        emu_cycles(1); 
 
         writeCPURegister(ctx->currentInstruction->reg_1, byte);
     }
@@ -1165,8 +1196,6 @@ void proc_rr(cpu_context *ctx)
         bit0 = byte & 0x01;
         byte = byte >> 1 | bitCarry << 7;
 
-        emu_cycles(1); 
-
         busWrite(ctx->mem_dest, byte);
         emu_cycles(1); 
     }
@@ -1176,8 +1205,6 @@ void proc_rr(cpu_context *ctx)
         u8 bitCarry = getFlag(ctx, F_CARRY);
         bit0 = byte & 0x01;
         byte = byte >> 1 | bitCarry << 7;
-
-        emu_cycles(1); 
 
         writeCPURegister(ctx->currentInstruction->reg_1, byte);
     }
@@ -1202,8 +1229,6 @@ void proc_sla(cpu_context *ctx)
         bit7 = bit7(byte);
         byte = byte << 1;
 
-        emu_cycles(1); 
-
         busWrite(ctx->mem_dest, byte);
         emu_cycles(1); 
     }
@@ -1212,8 +1237,6 @@ void proc_sla(cpu_context *ctx)
         byte = readCPURegister(ctx->currentInstruction->reg_1);
         bit7 = bit7(byte);
         byte = byte << 1;
-
-        emu_cycles(1); 
 
         writeCPURegister(ctx->currentInstruction->reg_1, byte);
     }
@@ -1240,8 +1263,6 @@ void proc_sra(cpu_context *ctx)
         bit0 = byte & 0x01;
         byte = byte >> 1 | bit7 << 7;
 
-        emu_cycles(1); 
-
         busWrite(ctx->mem_dest, byte);
         emu_cycles(1); 
     }
@@ -1251,8 +1272,6 @@ void proc_sra(cpu_context *ctx)
         u8 bit7 = bit7(byte);
         bit0 = byte & 0x01;
         byte = byte >> 1 | bit7 << 7;
-
-        emu_cycles(1); 
 
         writeCPURegister(ctx->currentInstruction->reg_1, byte);
     }
@@ -1272,8 +1291,6 @@ void proc_swap(cpu_context *ctx)
         u8 lower = ctx->fetched_data & 0x0F;
         inv = lower << 4 | upper;
 
-        emu_cycles(1); 
-
         busWrite(ctx->mem_dest, inv);
         emu_cycles(1); 
     }
@@ -1283,8 +1300,6 @@ void proc_swap(cpu_context *ctx)
         u8 upper = (reg & 0xF0) >> 4;
         u8 lower = reg & 0x0F;
         inv = lower << 4 | upper;
-
-        emu_cycles(1); 
 
         writeCPURegister(ctx->currentInstruction->reg_1, inv);
     }
@@ -1310,8 +1325,6 @@ void proc_srl(cpu_context *ctx)
         bit0 = byte & 0x01;
         byte = (byte >> 1) & 0x7F;
 
-        emu_cycles(1); 
-
         busWrite(ctx->mem_dest, byte);
         emu_cycles(1); 
     }
@@ -1320,8 +1333,6 @@ void proc_srl(cpu_context *ctx)
         byte = readCPURegister(ctx->currentInstruction->reg_1);
         bit0 = byte & 0x01;
         byte = (byte >> 1) & 0x7F;
-
-        emu_cycles(1); 
 
         writeCPURegister(ctx->currentInstruction->reg_1, byte);
     }
@@ -1348,8 +1359,6 @@ void proc_bit(cpu_context *ctx)
         bit = (reg & mask) >> ind;
     }
 
-    emu_cycles(1); 
-
     // Seteo Flags
     checkZeroFlag8Bits(bit, ctx);
     setFlags(ctx, -1, 1, 0, -1);
@@ -1367,8 +1376,6 @@ void proc_res(cpu_context *ctx)
     {
         newByte = ctx->fetched_data & mask;
 
-        emu_cycles(1); 
-
         busWrite(ctx->mem_dest, newByte);
         emu_cycles(1); 
     }
@@ -1376,8 +1383,6 @@ void proc_res(cpu_context *ctx)
     {
         u8 reg = readCPURegister(ctx->currentInstruction->reg_1);
         newByte = (reg & mask);
-
-        emu_cycles(1); 
 
         writeCPURegister(ctx->currentInstruction->reg_1, newByte);
     }
@@ -1397,8 +1402,6 @@ void proc_set(cpu_context *ctx)
     {
         newByte = ctx->fetched_data | mask;
 
-        emu_cycles(1); 
-
         busWrite(ctx->mem_dest, newByte);
         emu_cycles(1); 
     }
@@ -1406,8 +1409,6 @@ void proc_set(cpu_context *ctx)
     {
         u8 reg = readCPURegister(ctx->currentInstruction->reg_1);
         newByte = (reg | mask);
-
-        emu_cycles(1); 
 
         writeCPURegister(ctx->currentInstruction->reg_1, newByte);
     }

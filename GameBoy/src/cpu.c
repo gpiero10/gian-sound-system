@@ -49,7 +49,6 @@ void testLog()
 void cpu_init()
 {
     memset(&cpu_ctx, 0, sizeof(cpu_context));
-    cpu_ctx.halted = false;
     cpu_ctx.activando_IME = -1;
     cpu_ctx.int_master_enabled = false;
     cpu_ctx.running = true; // se prende la gayboy
@@ -87,12 +86,13 @@ void cpuStep()
     } 
     else
     {   
+        // CB instruccion
         cpu_ctx.cur_opcode = busRead(cpu_ctx.registers.pc++);
         emu_cycles(1);
-
+        
         cpu_ctx.currentInstruction = CB_instruction_by_opcode(cpu_ctx.cur_opcode);
     }
-    
+
     // Fetch operands
     cpuFetch();
 
@@ -101,62 +101,17 @@ void cpuStep()
     processor(&cpu_ctx);
 }
 
-void cpuHalted()
-{
-    u8 registerIF = busRead(0xFF0F) & 0x1F;
-    u8 registerIE = busRead(0xFFFF) & 0x1F;
-    bool interruptProc = registerIF & registerIE ? true:false;
-    
-    if (cpu_ctx.int_master_enabled)
-    {
-        while(!interruptProc)
-        {
-            registerIF = busRead(0xFF0F) & 0x1F;
-            registerIE = busRead(0xFFFF) & 0x1F;
-            interruptProc = registerIF & registerIE ? true:false;
-        }
-    
-        interruptCheck(&cpu_ctx); // interrupt handled
-        // cpu_run ?    // back to execution
-    }
-    else
-    {
-        if (interruptProc)
-        {
-            // HALT BUG, pc fails to be incremented
-            cpu_ctx.halt_Bug = true;
-            
-            // back to execution
-        }
-        else
-        {
-            while(!interruptProc)
-            {
-                registerIF = busRead(0xFF0F) & 0x1F;
-                registerIE = busRead(0xFFFF) & 0x1F;
-                interruptProc = registerIF & registerIE ? true:false;
-            }
-            // cpu wakes up, interrupt isnt handled, back to execution
-        }
-    }
-    
-    cpu_ctx.halted = false; // in all cases
-
-    // efectively back to execution
-}
-
 void cpuRun()
 {   
     executions = 0;
     while (cpu_ctx.running)
     {   
-        executions++; testLog(); // debug
-
-        eiDelayCheck();
+        // executions++; testLog(); // debug
 
         cpuStep();  // Se ejecuta 1 instruccion
-        emu_cycles(1);
-
+        
+        emu_cycles(1); // se avanza el timer
+        enableInterruptDelayCheck(); // se actualiza posible delay
         interruptCheck(&cpu_ctx); // se checkea interrupciones
 
         // Leer de port SC (Tests de Blargg)
@@ -165,7 +120,7 @@ void cpuRun()
     }
 }
 
-void eiDelayCheck()
+void enableInterruptDelayCheck()
 {
     if (cpu_ctx.activando_IME == 1)
     {

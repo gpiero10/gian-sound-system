@@ -6,7 +6,7 @@ FILE* testLogFile;
 
 /* TESTS BLARGG:
 01  ✅✅
-02  
+02  ✅✅
 03  ✅✅
 04  ✅✅
 05  ✅✅

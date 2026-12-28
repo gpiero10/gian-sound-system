@@ -48,7 +48,6 @@ typedef struct cpuContext
     u8 cur_opcode;
     instruction* currentInstruction;
 
-    bool halted; // Esta parada la ejecucion
     bool halt_Bug; // flag que indica si ocurrio un halt bug
 
     bool stepping; // (?) los m-cycles que dura una ejecucion de instruccion (acumulado), me inspire en el chabon del tutubi
@@ -68,7 +67,6 @@ u8 getFlag(cpu_context* ctx, flag_t f);
 
 void cpu_init();
 void cpuRun();
-void eiDelayCheck();
+void enableInterruptDelayCheck();
 void cpuFetch();
 void cpuStep();
-void cpuHalted();

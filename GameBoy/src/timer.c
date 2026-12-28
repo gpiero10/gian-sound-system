@@ -45,7 +45,7 @@ void timerRegistersTick()
     bool enableTIMA = bit2(tac); // TAC Enable
     bool incTIMAFlag = ((getCurrentTCycle() % (clocks[clockSelect])) == 0) ? true : false;
 
-    if (ctx.overflowRoutineTCyclesWait == -1) // no hay espera para la turina de overflow
+    if (ctx.overflowRoutineTCyclesWait == -1) // no hay espera para la rutina de overflow
     {
         if (incTIMAFlag && enableTIMA)
         {
@@ -54,10 +54,9 @@ void timerRegistersTick()
             ctx.tima = (u8)(incTIMAValue);
         }
     }
-    else if (ctx.overflowRoutineTCyclesWait > -1) 
-    {
-        if (ctx.overflowRoutineTCyclesWait == 0) timaOverflowRoutine();
-    }
+    else if (ctx.overflowRoutineTCyclesWait == 0) 
+    {timaOverflowRoutine();}
+    
 }
 
 // Funcion principal, actualiza el sistema en base a m-cycles
