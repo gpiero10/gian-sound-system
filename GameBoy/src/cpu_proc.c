@@ -193,9 +193,8 @@ void proc_ld(cpu_context *ctx)
         }        
     }
     
-    if (ctx->cur_opcode == 0x08 || ctx->cur_opcode == 0xF8 || ctx->cur_opcode == 0xF9) emu_cycles(1); // casos especiales
+    if (ctx->cur_opcode == 0xF8 || ctx->cur_opcode == 0xF9) emu_cycles(1); // casos especiales
 }
-
 void proc_jr(cpu_context *ctx)
 {
     i8 relativeJump = (i8)ctx->fetched_data;
@@ -245,7 +244,7 @@ void proc_jp(cpu_context *ctx)
     switch (ctx->currentInstruction->type)
     {
     case IN_JP:
-    {
+        {
         switch (ctx->currentInstruction->cond)
         {
         case CT_NONE:
@@ -276,22 +275,20 @@ void proc_jp(cpu_context *ctx)
         }
         ctx->registers.pc = ctx->fetched_data;
 
-        if (ctx->currentInstruction->cond != CT_NONE)
-            emu_cycles(1);
-    }
-    break;
+        emu_cycles(1);
+        }
+        break;
 
-    case IN_JPHL:        
+    case IN_JPHL:
+        {        
         ctx->registers.pc = readCPURegister(ctx->currentInstruction->reg_1);
-        return;    
-        
+        return;        
+        }
         break;
 
     default:
         break;
     }
-
-    emu_cycles(1);
 
     return;
 }

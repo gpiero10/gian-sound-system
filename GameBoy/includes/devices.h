@@ -143,8 +143,21 @@ typedef struct InterruptEnableRegister
     uint8_t registerControl; // $FFFF	IE	Interrupt enable	R/W	All
 } IEregister_t;
 
+typedef struct transferDMA_OAM
+{
+    bool dmaTransferActive;
+    u16 currentTransferMCycle;
+    u16 addressSource;
+    device_t* currentDeviceSource;
+
+    bool delay;
+
+} transferDMA_t;
+
 void init_Devices(char* gameROMFilePath);
 
 device_t* getDeviceByIndex(u8 i);
-void dmaOamTransfer(u8 hAddr);
-u8 getDMATransferState();
+bool isDMATransferActive();
+void dmaOamTransferTick();
+
+void startDmaOamTransfer(u8 hAddr); // its necessary? i dont think so

@@ -58,3 +58,5 @@ typedef int16_t i16;
 
 #define max(x,y) (x > y ? x:y)
 #define min(x,y) (x < y ? x:y)
+
+#define forn(i,n) for (u32 i = 0; i < n; i++)

@@ -1,13 +1,10 @@
 #include <devices.h>
 
 static device_t devices[cantDevices];
-u8 dmaTransferActive;
+static transferDMA_t transfer;
 
 // getter de puntero a device
-device_t *getDeviceByIndex(u8 i)
-{
-    return &devices[i];
-}
+device_t* getDeviceByIndex(u8 i) { return &devices[i]; }
 
 // Auxiliares Read/Write registros i/o
 u8 buscarRegistroYLeerByte(u16 addr)
@@ -115,11 +112,10 @@ void buscarRegistroYEscribirByte(u16 addr, u8 val)
         }
         else if (between(0xFF40, 0xFF4B, addr))
         {
-            ctx->LCDControlSPSP[addr - 0xFF40] = val;
-        }
-        else if (0xFF46 == addr)
-        {
-            ctx->oamDmaTransfer = val;
+            if (0xFF46 == addr)
+            { startDmaOamTransfer(val);}
+            else 
+            { ctx->LCDControlSPSP[addr - 0xFF40] = val; }
         }
         else if (between(0xFF4C, 0xFF4D, addr))
         {
@@ -159,22 +155,23 @@ void buscarRegistroYEscribirByte(u16 addr, u8 val)
 // Read Devices
 u8 readCartridge(uint16_t addr)
 {
+    cartridge_t* ctx = getDeviceByIndex(cartridgeId)->ctx; // obtengo contexto
     if (between(0x0, 0x3FFF, addr)) // Banco 0
     {
-        return ((cartridge_t *)devices[cartridgeId].ctx)->romData[addr];
+        return ctx->romData[addr];
     }
     else if (between(0x4000, 0x7FFF, addr)) // Banco N ("intercambiable")
     {
         // caso de cartucho con MBC
-        uint16_t bankOffset = (((cartridge_t *)devices[cartridgeId].ctx)->activeBankROM - 1) * (1 << 14);
-        return ((cartridge_t *)devices[cartridgeId].ctx)->romData[bankOffset + addr];
+        u32 bankOffset = (ctx->activeBankROM - 1) * (1 << 14);
+        return ctx->romData[bankOffset + addr];
     }
     else if (between(0xA000, 0xBFFF, addr)) // dir extRam, if any (8kib)
     {
         if (((cartridge_t *)devices[cartridgeId].ctx)->externalRamPresent == 1)
         {
-            uint16_t bankOffset = (((cartridge_t *)devices[cartridgeId].ctx)->activeBankRAM - 1) * (1 << 13);
-            return ((cartridge_t *)devices[cartridgeId].ctx)->ramData[bankOffset + addr - 0xA000];
+            u32 bankOffset = (ctx->activeBankRAM) * (1 << 13);
+            return ctx->ramData[bankOffset + addr - 0xA000];
         }
     }
 
@@ -201,7 +198,7 @@ u8 readWorkRam(u16 addr)
 u8 readOAM(u16 addr)
 {
     u8 state = buscarRegistroYLeerByte(0xFF41); //$FF41, ppu mode
-    if ((state == 2) || (state == 3))           // Mode 2: Searching for sprites in OAM || Mode 3: PPU Drawing pixels
+    if (state & 0x03) //Mode 2: Searching for sprites in OAM || Mode 3: PPU Drawing pixels
     {
         return -1;
     }
@@ -225,17 +222,18 @@ u8 readIERegisterControl(u16 addr)
 
 // Write Devices
 void writeCartridge(uint16_t addr, uint8_t value)
-{
+{   
+    cartridge_t* ctx = getDeviceByIndex(cartridgeId)->ctx;
     if (between(0x0, 0x7FFF, addr)) // Direccion de ROM
     {
         // No se puede escribir en ROM pero, se configura el MBC en caso de haberlo
     }
     else if (between(0xA000, 0xBFFF, addr)) // dir extRam, if any (8kib)
     {
-        if (((cartridge_t *)devices[cartridgeId].ctx)->externalRamPresent)
+        if (ctx->externalRamPresent)
         {
-            u16 bankOffset = (((cartridge_t *)devices[cartridgeId].ctx)->activeBankRAM - 1) * (1 << 13);
-            ((cartridge_t *)devices[cartridgeId].ctx)->ramData[bankOffset + addr - 0xA000] = value; // se escribe a external Ram
+            u32 bankOffset = (ctx->activeBankRAM - 1) * (1 << 13);
+            ctx->ramData[bankOffset + addr - 0xA000] = value; // se escribe a external Ram
         }
     }
     return;
@@ -260,7 +258,7 @@ void writeWorkRam(u16 addr, u8 val)
 void writeOAM(u16 addr, u8 val)
 {
     u8 state = buscarRegistroYLeerByte(0xFF41); //$FF41, ppu mode
-    if ((state == 2) || (state == 3))           // Mode 2: Searching for sprites in OAM || Mode 3: PPU Drawing pixels
+    if (state & 0x03) // Mode 2: Searching for sprites in OAM || Mode 3: PPU Drawing pixels
     {
         return;
     }
@@ -295,8 +293,11 @@ bool enRangoIEReg(u16 addr) { return addr == ieRegisterAddr; }
 // Inicializar all devices para un ROM dado
 void init_Devices(char *gameROMFilePath)
 {
-    dmaTransferActive = false;
     memset(devices, 0, sizeof(devices));
+
+    // DMA
+    memset(&transfer, 0, sizeof(transferDMA_t));
+    transfer.dmaTransferActive = false;
 
     // Cartucho (TEST MODE)
     static cartridge_t cartucho;
@@ -409,7 +410,9 @@ void init_Devices(char *gameROMFilePath)
         writeIORegister(0xFF44, 0x90); // Doctor Gameboy
         writeIORegister(0xFF45, 0x00);
 
-        writeIORegister(0xFF46, 0xFF);
+        // writeIORegister(0xFF46, 0xFF);
+        IORegisters.oamDmaTransfer = 0xFF;
+        
         writeIORegister(0xFF47, 0xFC);
         // writeIORegister(0xFF48, 0x00); undefined
         // writeIORegister(0xFF49, 0x00); undefined
@@ -421,31 +424,42 @@ void init_Devices(char *gameROMFilePath)
 }
 
 // DMA TRANSFER
-void dmaOamTransfer(u8 hAddr)
+void startDmaOamTransfer(u8 hAddr)
 {
     // Inhabilito el uso del read/write (bus)
-    dmaTransferActive = true;
-    u16 addr = hAddr << 8; // $FF46 dma state register
+    transfer.dmaTransferActive = true;
+    transfer.currentTransferMCycle = 0;
+    transfer.addressSource = hAddr << 8;
+    transfer.delay = true;
 
-    OAM_t *oam = devices[oamId].ctx;
-
-    if (between(0x0, 0x7FFF, addr) || between(0xA000, 0xBFFF, addr)) // Direccion de ROM o dir extRam, if any (8kib)
-    {
-        for (int i = 0; i < 160; i++)
+    forn(i,cantDevices) {
+        if (devices[i].enRango(transfer.addressSource))
         {
-            ((OAM_t *)(devices[oamId].ctx))->spritesTable[i] = readCartridge(addr);
-            addr++;
+            transfer.currentDeviceSource = &devices[i];
         }
     }
-    else if (between(0xC000, 0xDFFF, addr)) // dir work ram (8kib)
-    {
-        // Como no implemento cbg (a color) no hay bancos switcheables
-        for (int i = 0; i < 160; i++)
-        {
-            ((OAM_t *)(devices[oamId].ctx))->spritesTable[i] = readWorkRam(addr);
-            addr++;
-        }
-    }
-    dmaTransferActive = 0;
 }
-u8 getDMATransferState() { return dmaTransferActive; }
+
+void dmaOamTransferTick()
+{
+    // DMA - OAM Transfer Byte By Byte
+    if (!transfer.dmaTransferActive) return; // no hay transferencia activa
+    
+    if (transfer.delay) transfer.delay = false;
+    else 
+    {
+        if (transfer.currentTransferMCycle == 160)
+        {
+            transfer.dmaTransferActive = false;
+        }
+        else if (between(0, 159, transfer.currentTransferMCycle))
+        {
+            OAM_t* oam = getDeviceByIndex(oamId)->ctx;
+            oam->spritesTable[transfer.currentTransferMCycle] = transfer.currentDeviceSource->read(transfer.addressSource);
+            transfer.addressSource ++;
+            transfer.currentTransferMCycle ++;
+        }
+    }
+}
+
+bool isDMATransferActive() { return transfer.dmaTransferActive; }

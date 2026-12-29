@@ -67,6 +67,5 @@ u8 getFlag(cpu_context* ctx, flag_t f);
 
 void cpu_init();
 void cpuRun();
-void enableInterruptDelayCheck();
 void cpuFetch();
 void cpuStep();

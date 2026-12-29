@@ -101,25 +101,6 @@ void cpuStep()
     processor(&cpu_ctx);
 }
 
-void cpuRun()
-{   
-    executions = 0;
-    while (cpu_ctx.running)
-    {   
-        // executions++; testLog(); // debug
-
-        cpuStep();  // Se ejecuta 1 instruccion
-        
-        emu_cycles(1); // se avanza el timer
-        enableInterruptDelayCheck(); // se actualiza posible delay
-        interruptCheck(&cpu_ctx); // se checkea interrupciones
-
-        // Leer de port SC (Tests de Blargg)
-        if (busRead(0xFF02) == 0x81) {putchar(busRead(0xFF01)); busWrite(0xFF02, 0);
-        }
-    }
-}
-
 void enableInterruptDelayCheck()
 {
     if (cpu_ctx.activando_IME == 1)
@@ -131,4 +112,20 @@ void enableInterruptDelayCheck()
         cpu_ctx.int_master_enabled = true;
         cpu_ctx.activando_IME--;
     }
+}
+
+void cpuRun()
+{   
+    executions = 0;
+    while (cpu_ctx.running)
+    {   
+        cpuStep();  // Se ejecuta 1 instruccion
+        
+        emu_cycles(1); // se avanza el timer
+        enableInterruptDelayCheck(); // se actualiza posible delay
+        interruptCheck(&cpu_ctx); // se checkea interrupciones
+        
+        // Leer de port SC (Tests de Blargg)
+        if (busRead(0xFF02) == 0x81) {putchar(busRead(0xFF01)); busWrite(0xFF02, 0); }
+    }   
 }

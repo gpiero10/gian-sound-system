@@ -295,7 +295,8 @@ u8 cartridge(cartridge_t* cartucho)
     headerRead(buffer, &cabezal);
     cartucho->header = cabezal;
     cartucho->cantidadDeBancosROM = numberOfROMBanks(cartucho->header.romSize);
-    cartucho->activeBankROM = 1; // Valor Predeterminado 
+    cartucho->activeBankROM = 1; // Valor Predeterminado
+    cartucho->activeBankRAM = 0; // Valor Predeterminado
 
     cartridgeTypeDefinitor(cartucho);
     cantidadDeBancosDeExtRAM(cartucho);

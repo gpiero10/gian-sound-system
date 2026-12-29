@@ -1,4 +1,6 @@
 #include <timer.h>
+#include <devices.h>
+
 static timer_t ctx;
 
 const u16 clocks[] = {1024, 16, 64, 256};
@@ -64,10 +66,11 @@ void emu_cycles(u8 mCycles)
 {    
     for (size_t i = 0; i < mCycles; i++) 
     { 
-        for (size_t j = 0; j < 4; j++) 
-        {
-            timerRegistersTick();
-        }
+        // 4 T-Cycles = 1 M-Cycle
+        for (size_t j = 0; j < 4; j++) timerRegistersTick(); 
+        
+        // Acoplamiento feo pero necesario
+        dmaOamTransferTick();
     }
 }
 

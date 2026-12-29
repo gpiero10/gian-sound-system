@@ -1,12 +1,11 @@
 #include <bus.h>
-// Abstraccion importante porque el cpu le escribe al bus, que es el que finalmente se encarga 
-// de "comunicarse" con el dispositivo correspondiente a la direccion accedida
+// Abstraccion importante porque el cpu le escribe al bus, que es el que finalmente se encarga de "comunicarse" con el dispositivo correspondiente a la direccion accedida
 
 u8 busRead(u16 addr)
 {
     // Que belleza
     device_t* device;
-    if (getDMATransferState() == true) 
+    if (isDMATransferActive() == true) 
     {
         // Si hay transferencia DMA -> OAM, entonces el bus esta inhabilitado para el cpu exceptuando la HRAM
         device = getDeviceByIndex(hramId);
@@ -14,7 +13,7 @@ u8 busRead(u16 addr)
         {
             return device->read(addr);
         } else {
-            return -1;
+            return 0; 
         }
     } else {
         for(int i = 0; i < cantDevices; i++)
@@ -27,14 +26,14 @@ u8 busRead(u16 addr)
         }
     }
 
-    return -1;
+    return 0; // falso ante la duda
 }
 
 void busWrite(u16 addr, u8 val)
 {
     // Que belleza X2
     device_t* device;
-    if (getDMATransferState() == true) 
+    if (isDMATransferActive() == true) 
     {
         // Si hay transferencia DMA -> OAM, entonces el bus esta inhabilitado para el cpu exceptuando la HRAM
         device = getDeviceByIndex(hramId);
