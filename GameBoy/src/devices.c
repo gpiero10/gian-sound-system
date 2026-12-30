@@ -153,7 +153,7 @@ void buscarRegistroYEscribirByte(u16 addr, u8 val)
 }
 
 // Read Devices
-u8 readCartridge(uint16_t addr)
+u8 readCartridge(u16 addr)
 {
     cartridge_t* ctx = getDeviceByIndex(cartridgeId)->ctx; // obtengo contexto
     if (between(0x0, 0x3FFF, addr)) // Banco 0
@@ -163,19 +163,19 @@ u8 readCartridge(uint16_t addr)
     else if (between(0x4000, 0x7FFF, addr)) // Banco N ("intercambiable")
     {
         // caso de cartucho con MBC
-        u32 bankOffset = (ctx->activeBankROM - 1) * (1 << 14);
+        u32 bankOffset = (ctx->mbc.romBankNumber - 1) * (1 << 14);
         return ctx->romData[bankOffset + addr];
     }
     else if (between(0xA000, 0xBFFF, addr)) // dir extRam, if any (8kib)
     {
-        if (((cartridge_t *)devices[cartridgeId].ctx)->externalRamPresent == 1)
+        if ((ctx->externalRamPresent == 1) && ctx->mbc.ramEnable)
         {
-            u32 bankOffset = (ctx->activeBankRAM) * (1 << 13);
+            u32 bankOffset = (ctx->mbc.ramBankNumber) * (1 << 13);
             return ctx->ramData[bankOffset + addr - 0xA000];
         }
     }
 
-    return -1;
+    return 0;
 }
 u8 readVRAM(u16 addr)
 {
@@ -221,14 +221,31 @@ u8 readIERegisterControl(u16 addr)
 }
 
 // Write Devices
-void writeCartridge(uint16_t addr, uint8_t value)
+void writeCartridge(u16 addr, u8 value)
 {   
     cartridge_t* ctx = getDeviceByIndex(cartridgeId)->ctx;
     if (between(0x0, 0x7FFF, addr)) // Direccion de ROM
     {
         // No se puede escribir en ROM pero, se configura el MBC en caso de haberlo
+        if (between(0x0, 0x1FFF, addr))
+        {
+            if (value == 0xA) ctx->mbc.ramEnable = true;
+        }
+        if (between(0x2000, 0x3FFF, addr))
+        {
+            ctx->mbc.romBankNumber = value & 0x1F;
+        }   
+        if (between(0x4000, 0x5FFF, addr))
+        {
+            ctx->mbc.ramBankNumber = value & 0x2;
+        }   
+        if (between(0x6000, 0x7FFF, addr))
+        {
+            ctx->mbc.bankingModeSelect = value & 0x2;
+        }
+        
     }
-    else if (between(0xA000, 0xBFFF, addr)) // dir extRam, if any (8kib)
+    else if (between(0xA000, 0xBFFF, addr)) // Direccion Ext Ram, if any (8kib)
     {
         if (ctx->externalRamPresent)
         {
@@ -439,7 +456,6 @@ void startDmaOamTransfer(u8 hAddr)
         }
     }
 }
-
 void dmaOamTransferTick()
 {
     // DMA - OAM Transfer Byte By Byte
@@ -461,5 +477,4 @@ void dmaOamTransferTick()
         }
     }
 }
-
 bool isDMATransferActive() { return transfer.dmaTransferActive; }

@@ -143,6 +143,7 @@ typedef struct InterruptEnableRegister
     uint8_t registerControl; // $FFFF	IE	Interrupt enable	R/W	All
 } IEregister_t;
 
+
 typedef struct transferDMA_OAM
 {
     bool dmaTransferActive;
@@ -160,4 +161,4 @@ device_t* getDeviceByIndex(u8 i);
 bool isDMATransferActive();
 void dmaOamTransferTick();
 
-void startDmaOamTransfer(u8 hAddr); // its necessary? i dont think so
+void startDmaOamTransfer(u8 hAddr);

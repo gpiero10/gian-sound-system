@@ -248,13 +248,13 @@ int headerRead(char* buffer, header_t* cabezal)
     cabezal->maskRomVersionNumb = buffer[0x4c];
     cabezal->headerCheck = buffer[0x4d];
 
-    uint8_t checksum = 0;
-    for (uint16_t address = 0x34; address <= 0x4C; address++)
+    u8 checksum = 0;
+    for (u16 address = 0x34; address <= 0x4C; address++)
     {
         checksum = checksum - buffer[address] - 1;
     }
 
-    if (checksum != (uint8_t)cabezal->headerCheck) 
+    if (checksum != (u8)cabezal->headerCheck) 
     {
         printf("error de check");
         return -1;
@@ -295,14 +295,18 @@ u8 cartridge(cartridge_t* cartucho)
     headerRead(buffer, &cabezal);
     cartucho->header = cabezal;
     cartucho->cantidadDeBancosROM = numberOfROMBanks(cartucho->header.romSize);
-    cartucho->activeBankROM = 1; // Valor Predeterminado
-    cartucho->activeBankRAM = 0; // Valor Predeterminado
+    
+    // cartucho->activeBankROM = 1;
+    // cartucho->activeBankRAM = 0;
+
+    cartucho->mbc.romBankNumber = 1;
+    cartucho->mbc.ramBankNumber = 0;
 
     cartridgeTypeDefinitor(cartucho);
     cantidadDeBancosDeExtRAM(cartucho);
 
     //Pido memo para todo el rom (.gb)
-    uint32_t tamañoRom = romSizeCalc(cartucho->header.romSize);
+    u32 tamañoRom = romSizeCalc(cartucho->header.romSize);
     //cartucho->romData = malloc(tamañoRom);
     cartucho->romData = data;
     
@@ -356,8 +360,6 @@ void cartridgeTypeDefinitor(cartridge_t *cartucho)
     // $01	MBC1
     // $02	MBC1+RAM
     // $03	MBC1+RAM+BATTERY
-    // $08	ROM+RAM 11
-    // $09	ROM+RAM+BATTERY 11
     // "ignoro el resto"
     // default
 
@@ -380,14 +382,6 @@ void cartridgeTypeDefinitor(cartridge_t *cartucho)
 
         case 0x03:
             cartucho->mbcPresent = 1;
-            cartucho->externalRamPresent = 1;
-            break;
-
-        case 0x08:
-            cartucho->externalRamPresent = 1;
-            break;
-
-        case 0x09:
             cartucho->externalRamPresent = 1;
             break;
 

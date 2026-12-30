@@ -28,6 +28,15 @@ typedef struct newLicense
     const char* publisher;
 } License;
 
+typedef struct MBC_Registers
+{
+    bool ramEnable;
+    u8 romBankNumber;
+    u8 ramBankNumber;
+    u8 bankingModeSelect;
+
+} mbcRegisters_t;
+
 typedef struct Cartucho
 {
     char* gamePath;
@@ -42,6 +51,8 @@ typedef struct Cartucho
     char* ramData; //if any
 
     bool mbcPresent;
+    mbcRegisters_t mbc;
+    
 } cartridge_t;
 
 uint8_t readCartridge(uint16_t addr);
